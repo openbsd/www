@@ -12,8 +12,8 @@ OPENNTPD_PORTABLE_VERSION=	7.9p1
 # also update mirrors/rpki-client-portable.html.head
 RPKI_CLIENT_PORTABLE_VERSION=	9.9
 
-OPENSSH_VERSION=		10.6
-OPENSSH_PORTABLE_VERSION=	10.6p2
+OPENSSH_VERSION=		10.7
+OPENSSH_PORTABLE_VERSION=	10.7p1
 
 all: ../groups.html ../support.html ../ftp.html
 

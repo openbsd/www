@@ -22,6 +22,1179 @@
 Release Notes
 </h2>
 <hr>
+<h3><a href='txt/release-10.7' id='10.7'>OpenSSH 10.7</a>/<a href='txt/release-10.7' id='10.7p1'>10.7p1</a> (2026-12-28)</h3>
+<pre>
+OpenSSH 10.7 was released on 2026-12-28. It is available from the
+mirrors listed at <a href='https://www.openssh.com/'>https://www.openssh.com/</a>.
+OpenSSH is a 100% complete SSH protocol 2.0 implementation and
+includes sftp client and server support.
+
+Recently the OpenSSH team have received a large number of security
+bug reports, many of which are findings from AI models or made with
+AI assistance. While many AI reports are determined not to have
+security impact when considered in the context of a realistic
+threat model, we very much welcome these reports, especially when
+combined with human triage, analysis, test-cases and particularly
+when accompanied by proposed fixes.
+
+** We have seen a number of cases where a security bug identified
+** by AI tools is subsequently independently discovered by a
+** different researcher. This suggests that adversaries who do not
+** report bugs to OSS projects are likely to be able to discover
+** these bugs too. Given this, the OpenSSH team will, for now, be
+** making more frequent releases to get bugfixes into users' hands
+** more quickly rather than batching them until the next planned
+** release.
+
+Once again, we would like to thank the OpenSSH community for their
+continued support of the project, especially those who contributed
+code or patches, reported bugs, tested snapshots or donated to the
+project. More information on donations may be found at:
+<a href='https://www.openssh.com/donations.html'>https://www.openssh.com/donations.html</a>
+
+Future deprecation notice
+-------------------------
+
+ * <a href='https://man.openbsd.org/ssh.1'>ssh(1)</a>, <a href='https://man.openbsd.org/sshd.8'>sshd(8)</a>: a future release will begin the process of
+   removing compression support, beginning with disabling it by
+   default in the server. A number of cryptographic vulnerabilities
+   have been discovered relating to the way that compression is
+   integrated with the SSH protocol and it does not appear that they
+   can be reliably fixed. We recommend that applications that use SSH
+   as a transport implement their own compression, as this is likely
+   to be more effective, be able to use newer compression algorithms
+   and will not suffer the security problems caused by the SSH
+   protocol's integration of compression.
+
+ * <a href='https://man.openbsd.org/ssh.1'>ssh(1)</a>, <a href='https://man.openbsd.org/sshd.8'>sshd(8)</a>: future releases of OpenSSH will begin to more
+   aggressively disable classical (i.e. not post-quantum) key
+   agreement schemes. The next release will disable by default
+   finite field Diffie-Hellman in the client (diffie-hellman-* is
+   already disabled by default in sshd) and disable by default
+   elliptic curve Diffie-Hellman for prime fields &lt;384 bits in the
+   server.
+
+   SSH clients and servers generally choose the best algorithms
+   available at the time they were written, so the community is
+   encouraged to update to newer software and encourage downstream
+   vendors to also upgrade their offerings.
+
+ * <a href='https://man.openbsd.org/scp.1'>scp(1)</a>: begin deprecating the -R flag, which is used to perform a
+   remote-to-remote copy by executing scp on a remote host. This
+   option is a fragile optimisation that is difficult to use because
+   it requires credentials on the remote host. It also creates
+   security risks if the shell quoting rules on the remote system
+   where the copy is performed differ from the client's expectations.
+
+   From OpenSSH 10.6, this option continues to work but emits a
+   deprecation warning to standard error. In a future release, the
+   option will be ignored and will leave in place the default
+   remote-to-remote copy behaviour (copy via the host running scp).
+
+ * <a href='https://man.openbsd.org/sshd.8'>sshd(8)</a>: support for platforms that do not allow file descriptor
+   passing and that also require root privilege for PTY allocation
+   will be removed in a future release. Affected platforms are known
+   to include SCO OpenServer 5 and QNX 6 but may include other
+   similarly old operating systems. This deprecation can be avoided
+   if the user community for these platforms is able to assist us in
+   building alternatives, such as avoiding the need for root in PTY
+   allocation.
+
+Changes since OpenSSH 10.6
+==========================
+
+This release contains an unprecedented number of bug fixes, including
+some with security impact. To put this in perspective, in the 2.5
+months between openssh-10.6 and 10.7, more changes were committed than
+in the entirety of 2025.
+
+This volume is due to reports from a large number of community members
+and to Anthropic's OSS scanner. Thanks to everyone and everything who
+contributed bug or vulnerability reports over the last few months.
+
+This release also constitutes the OpenSSH project's initial response
+to the growing uncertainty about classical cryptography, especially
+Finite Field cryptography and Elliptic Curve cryptography in 256-bit
+prime fields. Our focus is to facilitate the move to post-quantum
+cryptography as quickly as possible, to prefer interim classical
+algorithms with increased security margin for cases where this is not
+immediately practical and to accelerate deprecation of classical
+algorithms, starting with those with the least security margin. This
+release contains a number of new features and other changes towards
+this goal; there will be more to come.
+
+With the exception of the first three issues listed in the Security
+section below, the security bugs listed below have limited impact,
+are difficult to reach in practice and/or affect very rare and
+unlikely combinations of configuration and circumstance.
+
+Potentially-incompatible changes
+--------------------------------
+
+ * <a href='https://man.openbsd.org/ssh.1'>ssh(1)</a>: (portable) OpenSSH's integration of the LDNS library for
+   DNSSEC resolution has been downgraded to experimental; see the
+   Security section below. The --with-ldns configure flag will no
+   longer enable this support; a new --with-experimental-ldns flag
+   may be used instead.
+
+ * <a href='https://man.openbsd.org/ssh.1'>ssh(1)</a>: the calculation of %C and %j tokens has changed, so
+   existing ControlPath multiplexing sockets created by older
+   releases will not match; see the Security section below.
+
+ * <a href='https://man.openbsd.org/ssh.1'>ssh(1)</a>: refactoring of host-key verification (see the Security
+   section below) now invokes KnownHostsCommand additionally for
+   default-port @revoked checks (twice more when CheckHostIP is
+   enabled), and skips VerifyHostKeyDNS lookups when HostKeyAlias is
+   enabled.
+
+ * <a href='https://man.openbsd.org/ssh.1'>ssh(1)</a>: failure to parse or execute a configured KnownHostsCommand
+   is now fatal (ANT-2026-WS3MWAAN).
+
+ * <a href='https://man.openbsd.org/ssh.1'>ssh(1)</a>: hostnames and usernames specified on the command line may
+   no longer contain glob metacharacters ('*', '?', '[', ']'), though
+   they remain permitted in configuration files (ANT-2026-07T2DVMF).
+
+ * <a href='https://man.openbsd.org/ssh.1'>ssh(1)</a>: multi-component ProxyJump specifications may no longer
+   contain shell metacharacters (ANT-2026-Y4ITN2UK).
+
+ * <a href='https://man.openbsd.org/sftp-server.8'>sftp-server(8)</a>: (portable) on Linux, sftp-server now refuses
+   attempts to open files or directories on procfs by default. This
+   may be re-enabled via a new "-O allow-procfs" option
+   (ANT-2026-B9GPBWX3).
+
+ * <a href='https://man.openbsd.org/ssh-agent.1'>ssh-agent(1)</a>: disallow clients of forwarded agents from adding FIDO
+   keys or removing PKCS#11 providers by default. These may be
+   re-enabled via the new -O allow-remote-fido (ANT-2026-0LK6RYG0)
+   and -O allow-remote-pkcs11 (ANT-2026-DYLIZ0VY) options.
+
+ * <a href='https://man.openbsd.org/ssh-agent.1'>ssh-agent(1)</a>: cap the maximum number of loaded identities at 2048
+   (ANT-2026-I34Q5SJK).
+
+ * <a href='https://man.openbsd.org/ssh-agent.1'>ssh-agent(1)</a>: refuse FIDO keys with an empty provider string
+   (ANT-2026-57ARHCL1).
+
+ * <a href='https://man.openbsd.org/ssh-agent.1'>ssh-agent(1)</a>, <a href='https://man.openbsd.org/sshd.8'>sshd(8)</a>: require user-specific agent socket
+   directories located outside $HOME (and all parent components) to be
+   owned by the user or root and not group- or world-writable
+   (ANT-2026-NN11LN8C).
+
+ * <a href='https://man.openbsd.org/sshd.8'>sshd(8)</a>: remove SSH_BUG_SIGTYPE bug-compatibility with OpenSSH
+   &lt;7.2 when used with <a href='https://man.openbsd.org/ssh-agent.1'>ssh-agent(1)</a>; see the Security section below.
+
+ * <a href='https://man.openbsd.org/sshd.8'>sshd(8)</a>: retire legacy compatibility workarounds
+   SSH_OLD_SESSIONID for pre-2002 SecureCRT/SecureFX (<a href='https://bugzilla.mindrot.org/show_bug.cgi?id=4030'>bz4030</a>),
+   SSH_BUG_DYNAMIC_RPORT for OpenSSH 5.x (Inanna Malick) and
+   SSH_OLD_FORWARD_ADDR for OpenSSH &lt;4.0 (ANT-2026-RII9TC2W).
+
+ * <a href='https://man.openbsd.org/sshd.8'>sshd(8)</a>: PermitListen now prevails over GatewayPorts=yes (reported
+   by Noah Weinberger; ANT-2026-VFIYOXGQ), and address-wildcard
+   PermitListen patterns no longer match DNS hostnames under
+   GatewayPorts=clientspecified (ANT-2026-X8BIE18R).
+
+ * <a href='https://man.openbsd.org/sshd.8'>sshd(8)</a>: Match Address with UseDNS=yes no longer matches
+   IP-wildcard patterns against PTR hostnames (ANT-2026-7U4E0GNN).
+
+ * <a href='https://man.openbsd.org/sshd.8'>sshd(8)</a>: enforce StrictModes ownership and permission checks on
+   ~/.k5login and the user's home directory during Kerberos
+   GSSAPIAuthentication (ANT-2026-W7F2ULDN).
+
+ * <a href='https://man.openbsd.org/sshd.8'>sshd(8)</a>: MIT Kerberos KerberosAuthentication now requires KDC
+   verification against the host keytab; see the Security section
+   below.
+
+ * <a href='https://man.openbsd.org/sshd.8'>sshd(8)</a>: sessions forced to internal-sftp no longer execute
+   ~/.ssh/rc, /etc/ssh/sshrc, or xauth even when PermitUserRC is
+   enabled (ANT-2026-IG416NNU).
+
+ * <a href='https://man.openbsd.org/sshd.8'>sshd(8)</a>: (portable) enforce Linux shadow(5) sp_inact
+   password-inactivity account expiry (ANT-2026-4DLE7YPO), and fix an
+   off-by-one in sp_expire so accounts expire on the exact expiry
+   date rather than the day after (ANT-2026-V1VNLWUV).
+
+ * <a href='https://man.openbsd.org/sshd.8'>sshd(8)</a>: authorized_keys and authorized_principals lines are
+   capped at 256 KiB (ANT-2026-093TP4NE).
+
+ * <a href='https://man.openbsd.org/sshd.8'>sshd(8)</a>: usernames and certificate principals are capped at 64 KiB
+   (reported by Yazan Balawneh).
+
+ * <a href='https://man.openbsd.org/sshd.8'>sshd(8)</a>: AcceptEnv names and values are capped at 2 KiB and
+   16 KiB respectively (ANT-2026-2XP5ZUQG).
+
+ * <a href='https://man.openbsd.org/sshd.8'>sshd(8)</a>: AuthorizedPrincipalsCommand with no arguments now passes
+   the target username as documented (ANT-2026-YX19N77E).
+
+ * <a href='https://man.openbsd.org/sshd.8'>sshd(8)</a>: AuthorizedPrincipalsFile and AuthorizedPrincipalsCommand
+   lines with unquoted whitespace or trailing commas in key options
+   are now refused rather than silently dropping later options
+   (Inanna Malick; ANT-2026-W31HHEHW).
+
+ * <a href='https://man.openbsd.org/ssh.1'>ssh(1)</a>, <a href='https://man.openbsd.org/sshd.8'>sshd(8)</a>: enforce RequiredRSASize on certificate CA keys as
+   well as leaf keys (ANT-2026-8H51SIF3).
+
+ * <a href='https://man.openbsd.org/ssh.1'>ssh(1)</a>, <a href='https://man.openbsd.org/sshd.8'>sshd(8)</a>: return an error when an algorithm allowlist
+   excludes all default algorithms (e.g. '-*') rather than silently
+   falling back to defaults (ANT-2026-O2RQ9GNA).
+
+ * <a href='https://man.openbsd.org/ssh.1'>ssh(1)</a>, <a href='https://man.openbsd.org/sshd.8'>sshd(8)</a>: reject RevokedKeys and RevokedHostKeys files
+   containing embedded NUL bytes (ANT-2026-VJWTF5X8).
+
+ * <a href='https://man.openbsd.org/sshd.8'>sshd(8)</a>: replace sscanf() with strict parsers for MaxStartups and
+   PerSourceNetBlockSize, rejecting malformed values (Mohammed
+   Mustafa).
+
+ * <a href='https://man.openbsd.org/ssh.1'>ssh(1)</a>, <a href='https://man.openbsd.org/sshd.8'>sshd(8)</a>: strictly parse X11 DISPLAY, rejecting malformed
+   values (Mohammed Mustafa).
+
+ * <a href='https://man.openbsd.org/sftp.1'>sftp(1)</a>: use strtonum() to parse -B and -R, rejecting out-of-range
+   values (<a href='https://github.com/openssh/openssh-portable/pull/731'>GHPR731</a>, <a href='https://github.com/openssh/openssh-portable/pull/733'>GHPR733</a>, immortal-jelly; <a href='https://bugzilla.mindrot.org/show_bug.cgi?id=3834'>bz3834</a>).
+
+ * <a href='https://man.openbsd.org/scp.1'>scp(1)</a>: legacy -O mode no longer downloads dotfiles (.*) when '*'
+   is requested (reported by 露久保誠秀; ANT-2026-A107V74I).
+
+ * <a href='https://man.openbsd.org/scp.1'>scp(1)</a>: enforce a maximum directory recursion depth of 64,
+   matching <a href='https://man.openbsd.org/sftp.1'>sftp(1)</a> (ANT-2026-4M7DZ6TW).
+
+ * <a href='https://man.openbsd.org/sftp.1'>sftp(1)</a>: execute local lls directly via glob(3) and execvp(3)
+   rather than a shell, so shell metacharacters, pipes, and
+   redirections are no longer interpreted (ANT-2026-QFGM82BB).
+
+ * <a href='https://man.openbsd.org/ssh-keygen.1'>ssh-keygen(1)</a>: sshsig verification (-Y verify) refuses RSA/SHA-1
+   CA signatures (ANT-2026-IQ6B344U).
+
+ * <a href='https://man.openbsd.org/ssh-keygen.1'>ssh-keygen(1)</a>: sshsig verification (-Y verify) rejects certificate
+   critical options other than verify-required (ANT-2026-J7HFTTZ6).
+
+ * <a href='https://man.openbsd.org/ssh-keygen.1'>ssh-keygen(1)</a>: reject negative KRL serial numbers
+   (ANT-2026-DE8AEN7H) and empty 'id:' key IDs in KRL specifications
+   (ANT-2026-B2FGZR32).
+
+Security
+========
+
+ * <a href='https://man.openbsd.org/ssh.1'>ssh(1)</a>: fix a remotely-exploitable client side use-after-free when
+   session multiplexing is enabled in the non-default "-O proxy" mode
+   and a connection is made to a trusted but hostile server. Reported
+   by Christopher Liebchen, Mohammed Alquraini of HUMAIN, Özgün
+   Kültekin of Wakefield, Ashutosh Karanam, SounLabs and Anthropic
+   (ANT-2026-RUCPB143).
+
+ * <a href='https://man.openbsd.org/sshd.8'>sshd(8)</a>: verify Kerberos 5 account authorisation (krb5_kuserok) and
+   initialise the forwarded credential cache using the principal
+   returned by the KDC rather than the requested principal on both MIT
+   Kerberos and Heimdal paths, avoiding a ticket substitution attack.
+   This attack can only be attempted by an on-path attacker (MITM)
+   between the server and its KDC. The attacker additionally requires
+   their own valid login credentials for the server, that the KDC
+   canonicalises principals and the server accepts the KDC's
+   canonicalisation. Reported by Adrian Martinez and Anthropic
+   (ANT-2026-3F6XE4XU).
+
+ * <a href='https://man.openbsd.org/ssh.1'>ssh(1)</a>: (portable) when using the compile-time optional LDNS
+   library, it is easy to misconfigure the combination of OpenSSH and
+   LDNS in a way that allows malicious DNS resolvers or on-path
+   adversaries to forge VerifyHostKeyDNS trust and achieve host
+   impersonation. This release downgrades LDNS integration to
+   experimental (requiring --with-experimental-ldns) and adds a
+   build-time warning when it is enabled. Reported by Skye Soss and
+   Anthropic (ANT-2026-2R2XS44P).
+
+ * <a href='https://man.openbsd.org/sshd.8'>sshd(8)</a>: require MIT Kerberos KDC verification against the host
+   keytab (krb5_verify_init_creds_opt_set_ap_req_nofail) during
+   KerberosAuthentication, preventing login spoofing if the host
+   keytab is missing or lacks the server principal. Reported by
+   Anthropic (ANT-2026-5T79MXLL).
+
+ * <a href='https://man.openbsd.org/sshd.8'>sshd(8)</a>: close a bypass where a client advertising an older banner
+   triggering SSH_BUG_SIGTYPE could authenticate with RSA/SHA-1
+   despite PubkeyAcceptedAlgorithms disallowing it (requires an RSA
+   key already authorised for the user). Reported by Adam Zabrocki
+   and Anthropic (ANT-2026-H3ABLIMM).
+
+ * All: add a compiler barrier in smult_curve25519_ref.c to avoid
+   non-constant time operation. Reported by imagedthat (via <a href='https://github.com/openssh/openssh-portable/pull/760'>GHPR760</a>),
+   Basavesh Ammanaghatta Shivakumar and Swarn Priya (Washington State
+   University) and by RatioLabs.
+
+ * All: (portable) build imported crypto without -ftrapv as this too
+   can introduce non-constant time behaviour to key agreement and
+   signature implementations (reported by RatioLabs).
+
+ * <a href='https://man.openbsd.org/sshd.8'>sshd(8)</a>: (portable) treat accounts with LOCKED_PASSWD_PREFIX in
+   /etc/passwd as locked (previously this was only checked in
+   /etc/shadow). Reported by Anthropic (ANT-2026-F9ZKH83R).
+
+ * <a href='https://man.openbsd.org/sshd.8'>sshd(8)</a>: fix sshauthopt_merge() so a non-zero valid_before
+   (expiry-time) in secondary authorisation options is not ignored
+   when primary options have no expiry.
+
+ * <a href='https://man.openbsd.org/sshd.8'>sshd(8)</a>: clear subsystem state if subsystem execution fails,
+   preventing stale state from interfering with subsequent sessions on
+   the same connection (reported by 이정주; ANT-2026-E9OLPWUJ).
+
+ * <a href='https://man.openbsd.org/sshd.8'>sshd(8)</a>: drop privileges when destroying forwarded Kerberos ticket
+   caches (krb5_cc_destroy) (ANT-2026-JFAJSWS7, ANT-2026-4HRIOJN2).
+
+ * <a href='https://man.openbsd.org/sshd.8'>sshd(8)</a>: anchor UseDNS forward-confirmed reverse DNS lookups with a
+   trailing '.' when ai_canonname differs (ANT-2026-LK0164KD), and use
+   the cached hostname for Match host to avoid user-enumeration lookup
+   differences (ANT-2026-14BFHJ3R).
+
+ * <a href='https://man.openbsd.org/sshd.8'>sshd(8)</a>: always check legacy alternate hostfiles (known_hosts2) for
+   @revoked keys during hostbased authentication (ANT-2026-EDE0QVQN).
+
+ * <a href='https://man.openbsd.org/sshd.8'>sshd(8)</a>: fix username/style inconsistency between the unprivileged
+   child and the monitor during hostbased auth (ANT-2026-60RCCQ1O).
+
+ * <a href='https://man.openbsd.org/sshd.8'>sshd(8)</a>: stop logging bsdauth keyboard-interactive responses at
+   DEBUG3 (reported by Warren Lavallee).
+
+ * <a href='https://man.openbsd.org/sshd.8'>sshd(8)</a>: (portable) recognise bcrypt hashes when generating fake
+   salts in openbsd-compat/xcrypt.c, closing a username timing oracle
+   on non-PAM systems with bcrypt-only password databases
+   (ANT-2026-7T6M8N4X).
+
+ * <a href='https://man.openbsd.org/sshd.8'>sshd(8)</a>: close a weak username-validity oracle in
+   PerSourcePenalties (reported by Christos Papakonstantinou of
+   Cantina Security; ANT-2026-KQAHPGQP).
+
+ * <a href='https://man.openbsd.org/sshd.8'>sshd(8)</a>: apply the largest observed penalty when LoginGraceTime
+   expires to avoid a case where an attacker can avoid a heavier
+   penalty by waiting for this timer to expire (ANT-2026-9NX5YXLD).
+
+ * <a href='https://man.openbsd.org/sshd.8'>sshd(8)</a>: fix LoginGraceTime enforcement under sshd -i when not a
+   process group leader (ANT-2026-9BLEML5H), and prevent signalling
+   already-reaped unprivileged child or PAM helper PIDs
+   (ANT-2026-6V17471X, ANT-2026-P7Q5JT14).
+
+ * <a href='https://man.openbsd.org/ssh.1'>ssh(1)</a>: unify verify_host_key() and check_host_key() and close
+   multiple @revoked and CheckHostIP enforcement gaps, including
+   VerifyHostKeyDNS=yes bypassing @revoked, tab-separated
+   @revoked/@cert-authority markers, IP-address @revoked overrides,
+   portless @revoked matching, and CheckHostIP fallback when a host
+   certificate fails CA matching. Reported by Noah Weinberger, Ava
+   Howell (Anthropic), and Anthropic OSS scanner (ANT-2026-S4RA7UNG,
+   ANT-2026-LIFVTX5L, ANT-2026-D0S0MTZT, ANT-2026-521A8B2S,
+   ANT-2026-KDXJ0Q4K, ANT-2026-YXGJHHI6, ANT-2026-3URF2SPX,
+   ANT-2026-TDLRFAOU, ANT-2026-V82YQCGG, ANT-2026-QQ6FOBZS,
+   ANT-2026-DTYQMBEH, ANT-2026-OVZIWWN2, ANT-2026-30J8LM5B).
+
+ * <a href='https://man.openbsd.org/ssh.1'>ssh(1)</a>: refuse to update compound name,name entries in known_hosts
+   in UpdateHostKeys (reported by Moritz Theile; ANT-2026-XPW6JKEG).
+
+ * <a href='https://man.openbsd.org/ssh.1'>ssh(1)</a>: do not abort SSHFP lookup on key types lacking an SSHFP
+   algorithm number (ANT-2026-IWLTHU86).
+
+ * <a href='https://man.openbsd.org/ssh.1'>ssh(1)</a>: when StrictHostKeyChecking=no permits continuing past an
+   untrusted host key, disable risky options across ControlMaster
+   multiplexing (ANT-2026-VFW3JCKW), -O proxy, -W stdio forwarding
+   (reported by Adrian Martinez), and GSSAPI credential delegation
+   (ANT-2026-MG9NDEJH).
+
+ * <a href='https://man.openbsd.org/ssh.1'>ssh(1)</a>: NUL-delimit %C fields and include the full ProxyJump
+   specification in %j and %C (rather than only the final jump
+   hostname) to prevent ControlPath multiplexing collisions across
+   ambiguous host/port/user/jump combinations (ANT-2026-WLVAFTWQ,
+   ANT-2026-S9DT2E2E).
+
+ * <a href='https://man.openbsd.org/ssh.1'>ssh(1)</a>: clear stale forwarding permissions after a failed dynamic
+   -R remote forward (<a href='https://bugzilla.mindrot.org/show_bug.cgi?id=4033'>bz4033</a>, Adam Zabrocki).
+
+ * <a href='https://man.openbsd.org/ssh.1'>ssh(1)</a>: prevent AddKeysToAgent from clobbering constrained keys
+   already in the agent (ANT-2026-VS3UR46N).
+
+ * <a href='https://man.openbsd.org/ssh.1'>ssh(1)</a>: pass explicit 'timeout 0' to xauth when
+   ForwardX11Timeout=0 to avoid fail-open behaviour in some cases
+   (ANT-2026-GJIF7KJI).
+
+ * <a href='https://man.openbsd.org/ssh.1'>ssh(1)</a>: match CNAMEs returned by the resolver case-insensitively
+   against CanonicalizePermittedCNAMEs, and lowercase matched
+   hostnames. Previously a mixed-case CNAME (e.g.
+   "host.DMZ.example.com") could evade a negated pattern such as
+   "!*.dmz.example.com" (ANT-2026-7MOIJVM6).
+
+ * All: prevent terminal and log control-character/CRLF injection by
+   encoding newlines with VIS_NL in stderr/-E logs (reported by
+   Christos Papakonstantinou of Cantina Security; ANT-2026-VF0B0B4V,
+   ANT-2026-A62IXGOK), escaping UTF-8 bidirectional control characters
+   in string sanitisation (ANT-2026-XB66N9HE), sanitising peer strings
+   in ssh -O conninfo, ssh -O channels, and ~# (ANT-2026-F5EYSC8G),
+   escaping untrusted certificate/KRL strings in <a href='https://man.openbsd.org/ssh-keygen.1'>ssh-keygen(1)</a>
+   (ANT-2026-SI5SILGH), and escaping server banners in <a href='https://man.openbsd.org/ssh-keyscan.1'>ssh-keyscan(1)</a>
+   (ANT-2026-JC84JZBB).
+
+ * <a href='https://man.openbsd.org/scp.1'>scp(1)</a>: in SFTP mode, restrict server ~user expansion to the home
+   directory component and escape returned glob metacharacters
+   (reported by Ana Bobillo and Adam Zabrocki via <a href='https://bugzilla.mindrot.org/show_bug.cgi?id=4095'>bz4095</a>;
+   ANT-2026-JD513QS2).
+
+ * <a href='https://man.openbsd.org/scp.1'>scp(1)</a>: in legacy -O mode, prevent newlines or &gt;2048-byte
+   run_err() messages from splitting protocol control records
+   (ANT-2026-O80QSUGZ, ANT-2026-CNJ93QQV).
+
+ * <a href='https://man.openbsd.org/scp.1'>scp(1)</a>: tighten top-level recursive filename filtering
+   (ANT-2026-HU2IOK4A).
+
+ * <a href='https://man.openbsd.org/scp.1'>scp(1)</a>: ban backslashes in received filenames on Cygwin
+   (reported by DD Wang and brxzyy).
+
+ * <a href='https://man.openbsd.org/sftp.1'>sftp(1)</a>: fix a stack buffer overflow in makeargv() during
+   tab-completion (ANT-2026-Y17T51VH, ANT-2026-85G0JMAJ).
+
+ * <a href='https://man.openbsd.org/sftp.1'>sftp(1)</a>: escape special characters and '{}' braces during
+   tab-completion and globbing (ANT-2026-8668SJFV, ANT-2026-MCNKU7UV).
+
+ * <a href='https://man.openbsd.org/sftp.1'>sftp(1)</a>: pass the client filename rather than the server-expanded
+   path to process_get() (ANT-2026-3G7BC5RC).
+
+ * <a href='https://man.openbsd.org/sftp.1'>sftp(1)</a>, <a href='https://man.openbsd.org/scp.1'>scp(1)</a>: treat directory-only paths as directories
+   regardless of server response (ANT-2026-KVP4Z2O3).
+
+ * <a href='https://man.openbsd.org/sftp.1'>sftp(1)</a>, <a href='https://man.openbsd.org/scp.1'>scp(1)</a>: tighten directory permissions on recursive
+   downloads (reported by Asaf Dalal; ANT-2026-ANL8UOYN) and
+   uploads/crossloads (ANT-2026-PMRNRSG0).
+
+ * <a href='https://man.openbsd.org/sftp.1'>sftp(1)</a>, <a href='https://man.openbsd.org/scp.1'>scp(1)</a>: prefer LSETSTAT on uploads to avoid races during
+   recursive uploads (ANT-2026-Y4XK22QX).
+
+ * <a href='https://man.openbsd.org/sftp.1'>sftp(1)</a>, <a href='https://man.openbsd.org/scp.1'>scp(1)</a>: avoid chmod to 0666 when -p server responses omit
+   permissions (ANT-2026-7LRQUN16).
+
+ * <a href='https://man.openbsd.org/ssh-agent.1'>ssh-agent(1)</a>: prevent loading a second PKCS#11 provider with an
+   identical key from stripping destination constraints (reported by
+   Damian Gomez).
+
+ * <a href='https://man.openbsd.org/ssh-agent.1'>ssh-agent(1)</a>: poison destination constraints on any failed
+   session-bind@openssh.com request (reported by Zoltan Fridrich and
+   anling Emt; ANT-2026-HGERK8OQ).
+
+ * <a href='https://man.openbsd.org/ssh-agent.1'>ssh-agent(1)</a>: check expired/dropped keys before each request
+   (ANT-2026-SHP0BXZS).
+
+ * <a href='https://man.openbsd.org/ssh-add.1'>ssh-add(1)</a>: disregard @revoked host and CA keys when loading
+   known_hosts entries for ssh-add -h destination constraints
+   (ANT-2026-KBQ1GYPJ).
+
+ * <a href='https://man.openbsd.org/ssh-keygen.1'>ssh-keygen(1)</a>: reject commas and control characters in sshsig
+   principals (ANT-2026-Y84PBEVT) and properly enforce negated
+   patterns in -Y find-principals (ANT-2026-ROZOJMVV).
+
+ * <a href='https://man.openbsd.org/ssh-keygen.1'>ssh-keygen(1)</a>: operate directory-relatively and avoid racy chmod()
+   in ssh-keygen -R/-H (ANT-2026-FG8NM801, ANT-2026-6ZCTCERF).
+
+ * <a href='https://man.openbsd.org/ssh-keygen.1'>ssh-keygen(1)</a>: reject FIDO resident keys whose application
+   string contains control characters (ANT-2026-DOTSO35F).
+
+ * <a href='https://man.openbsd.org/ssh-keysign.8'>ssh-keysign(8)</a>: verify via getifaddrs() that the caller-supplied
+   socket's local address belongs to a local interface and reject
+   AF_UNIX sockets (ANT-2026-1BDN8VMO).
+
+ * <a href='https://man.openbsd.org/ssh-keysign.8'>ssh-keysign(8)</a>: disallow FIDO host keys (ANT-2026-HMIU60QU).
+
+ * <a href='https://man.openbsd.org/ssh-keysign.8'>ssh-keysign(8)</a>: clear environ at startup and document safe
+   hostname lookup requirements for HostbasedAuthentication
+   (ANT-2026-P8YETIHW).
+
+ * <a href='https://man.openbsd.org/sshd.8'>sshd(8)</a>: allow at most MaxAuthTries*2 successful PK_OK responses
+   per connection (ANT-2026-T6U2BYHO).
+
+ * <a href='https://man.openbsd.org/sshd.8'>sshd(8)</a>: count malformed GSSAPI OIDs against MaxAuthTries
+   (ANT-2026-8FJ7M9MP).
+
+ * <a href='https://man.openbsd.org/sshd.8'>sshd(8)</a>: rate-limit spammy log paths across packets/channels
+   (ANT-2026-GLEA419F), <a href='https://man.openbsd.org/sftp-server.8'>sftp-server(8)</a> (ANT-2026-OWF2HU1T), refused
+   port forwardings (ANT-2026-YRF16X0O), authorized_keys parsing
+   (ANT-2026-O6FX9NNV), and client signal names.
+
+New features
+------------
+
+ * <a href='https://man.openbsd.org/ssh-keygen.1'>ssh-keygen(1)</a>: change the default type when generating new keys
+   from ed25519 to ecdsa using a 384-bit prime field (NIST P-384).
+
+ * All: add support for post-quantum composite ML-DSA-87 / ECDSA NIST
+   P-384 signatures and certificates (ssh-mldsa87-p384,
+   ssh-mldsa87-p384-cert) per draft-ietf-sshm-composite-sigs-01, as
+   a post-quantum alternative with a higher security margin. Thanks
+   to RuSSH and AsyncSSH for interop testing.
+
+ * All: add support for ES384 (ECDSA over NIST P-384) FIDO/U2F
+   security keys and certificates (sk-ecdsa-sha2-nistp384@openssh.com)
+   as well as WebAuthn signature verification. These are intended as a
+   short-term migration option away from ECDSA NIST P-256 and Ed25519
+   FIDO credentials until post-quantum FIDO tokens and supporting
+   libraries are available.
+
+ * All: change default public-key signature preference order to prefer
+   post-quantum hybrid algorithms (ssh-mldsa44-ed25519,
+   ssh-mldsa87-p384). Default non-PQ key-exchange algorithms now
+   prefer ecdh-sha2-nistp384 and ecdh-sha2-nistp521 ahead of
+   curve25519-sha256 and ecdh-sha2-nistp256 (and likewise for FIDO
+   keys).
+
+ * <a href='https://man.openbsd.org/ssh-keygen.1'>ssh-keygen(1)</a>: add support for FIDO authenticator options
+   touch-required, no-touch-required, and verify-required in
+   ssh-keygen -Y (sshsig) allowed_signers files (reported by
+   jvc0n@proton.me; ANT-2026-GJ0M1CMY).
+
+ * <a href='https://man.openbsd.org/ssh-keygen.1'>ssh-keygen(1)</a>: add '-Y rawsign' and '-Y rawverify' options to
+   create and verify unadorned SSH wire-format signatures. These are
+   low-level operations intended for regression and interoperability
+   testing by developers; general signing and verification should
+   continue to use '-Y sign' and '-Y verify'.
+
+ * <a href='https://man.openbsd.org/ssh.1'>ssh(1)</a>, <a href='https://man.openbsd.org/sshd.8'>sshd(8)</a>: add asynchronous DNS resolution for dynamic (SOCKS
+   4a/5) forwarding using the OpenBSD ASR async resolution API.
+   This library is supported in portable OpenSSH if the system
+   includes it, but an experimental built-in copy of the library may
+   be enabled via --with-asr.
+
+ * <a href='https://man.openbsd.org/scp.1'>scp(1)</a>: add $SSH_SCP_LEGACY_DISABLE environment variable to disable
+   the legacy SCP/RCP protocol (<a href='https://bugzilla.mindrot.org/show_bug.cgi?id=3346'>bz3346</a>).
+
+ * <a href='https://man.openbsd.org/ssh.1'>ssh(1)</a>: add 'ssh -Q addressfamily' query.
+
+ * <a href='https://man.openbsd.org/ssh-keyscan.1'>ssh-keyscan(1)</a>: add '-O json' option to emit one JSON object per
+   connection containing the server banner, key-exchange algorithm
+   proposals, negotiated algorithms and presented host key (including
+   certificate metadata with -c), intended as input for Cryptography
+   Bill of Materials (CBOM) tooling.
+
+ * All: improve sshbuf allocation growth (1.25x geometric growth and
+   50% headroom) to improve performance by reducing reallocations and
+   memmove overhead.
+
+ * All: update bundled libcrux (used for ML-KEM and ML-DSA) to v0.0.8.
+
+Bugfixes
+--------
+
+ * <a href='https://man.openbsd.org/sshd.8'>sshd(8)</a>: (portable) harden sys_auth_passwd() to require a non-NULL
+   salt so accounts without a salt can never pass password
+   authentication. Follow-up to the OpenSSH 10.6p2 musl fix; Özgün
+   Kültekin of Wakefield.
+
+ * <a href='https://man.openbsd.org/ssh.1'>ssh(1)</a>: do not attempt to forward an empty agent socket path from
+   $VAR or ${VAR} (ANT-2026-1MTX7RTN).
+
+ * <a href='https://man.openbsd.org/ssh.1'>ssh(1)</a>: refuse to replace known_hosts on write errors
+   (ANT-2026-SZY2YGUM, ANT-2026-YH3JNW7S, ANT-2026-Y6X86NF4).
+
+ * <a href='https://man.openbsd.org/ssh.1'>ssh(1)</a>: skip symlinked UserKnownHostsFile in UpdateHostKeys
+   (ANT-2026-MIJN3S4V).
+
+ * <a href='https://man.openbsd.org/ssh.1'>ssh(1)</a>: allow UpdateHostKeys to learn new keys even when one key
+   already appears under another host (with testing help from
+   Christian Sagstetter).
+
+ * <a href='https://man.openbsd.org/ssh.1'>ssh(1)</a>: fix ConnectTimeout enforcement during banner exchange and
+   initial KEX (ANT-2026-2UMTJC7S, ANT-2026-LZZ8V5RF).
+
+ * <a href='https://man.openbsd.org/ssh.1'>ssh(1)</a>: prevent ssh -Z from connecting to ControlMaster
+   (Pierre-Yves Maunier; ANT-2026-R47M7VEU).
+
+ * <a href='https://man.openbsd.org/ssh.1'>ssh(1)</a>: prevent ssh -O from falling back to opening a new
+   connection (ANT-2026-UEW0AIR1).
+
+ * <a href='https://man.openbsd.org/ssh.1'>ssh(1)</a>: prevent failed start-up forwards from being treated as
+   established by ControlMaster.
+
+ * <a href='https://man.openbsd.org/ssh.1'>ssh(1)</a>: prevent cleared forwardings from matching each other.
+   Avoids a fatal() is the multiplexing process if a forwarding
+   cancellation request arrives before the forwarding is established.
+   (ANT-2026-XT0PVDH8).
+
+ * <a href='https://man.openbsd.org/ssh.1'>ssh(1)</a>: fix ssh -O cancel matching of forwards with empty bind
+   addresses, and return failure when cancellation fails
+   (ANT-2026-AAX1NO0Y).
+
+ * <a href='https://man.openbsd.org/ssh.1'>ssh(1)</a>: handle invalid mux forwarding/ext-info requests without
+   fatal() (ANT-2026-C79JMY3U).
+
+ * <a href='https://man.openbsd.org/ssh.1'>ssh(1)</a>: close mux FDs more completely on client exit
+   (ANT-2026-T8GUCMJY).
+
+ * <a href='https://man.openbsd.org/ssh.1'>ssh(1)</a>: ensure ssh -O proxy mux clients only close their own proxy
+   channels in the ControlMaster (Christopher Liebchen).
+
+ * <a href='https://man.openbsd.org/ssh.1'>ssh(1)</a>: a mux client started with -N (SessionType=none) no longer
+   requests a remote session from the ControlMaster or passes its
+   stdio (ANT-2026-CKKBJ2Z2).
+
+ * <a href='https://man.openbsd.org/ssh.1'>ssh(1)</a>: run mux channels during KEX to prevent some potential
+   hangs if the peer becomes unreachable while key exchange is in
+   progress (ANT-2026-YK33945J).
+
+ * <a href='https://man.openbsd.org/ssh.1'>ssh(1)</a>: activate ChannelTimeout on -O proxy (ANT-2026-672N7YYA).
+
+ * <a href='https://man.openbsd.org/ssh.1'>ssh(1)</a>: use correct ChannelTimeout name 'direct-tcpip' for -D
+   forwardings (ANT-2026-MB05L3NK).
+
+ * <a href='https://man.openbsd.org/ssh.1'>ssh(1)</a>: observe ProxyCommand exit via SIGCHLD to avoid PID-reuse
+   races (ANT-2026-ODQD8QBH).
+
+ * <a href='https://man.openbsd.org/ssh.1'>ssh(1)</a>: fix exit status when TCP drops after exit-status arrives
+   before output drains (ANT-2026-2LSSYBUV).
+
+ * <a href='https://man.openbsd.org/ssh.1'>ssh(1)</a>: make ForkAfterAuthentication=yes imply StdinNull=yes
+   (ANT-2026-7CJ6YZKN).
+
+ * <a href='https://man.openbsd.org/ssh.1'>ssh(1)</a>: make ForwardAgent=yes (ANT-2026-XZ9JOD1K) and LogFacility
+   first-match-wins as advertised by <a href='https://man.openbsd.org/ssh_config.5'>ssh_config(5)</a>.
+
+ * <a href='https://man.openbsd.org/ssh.1'>ssh(1)</a>: fix HostkeyAlgorithms '^' reordering with known_hosts.
+
+ * <a href='https://man.openbsd.org/ssh.1'>ssh(1)</a>: do not run "Match exec" commands in files included from a
+   Host or Match block that did not itself match (ANT-2026-N1U0DCT7).
+
+ * <a href='https://man.openbsd.org/sftp-server.8'>sftp-server(8)</a>: fix an off-by-one stack over-read in
+   sftp_realpath() (reported by Marius Van Der Wijden;
+   ANT-2026-82WOXASA).
+
+ * <a href='https://man.openbsd.org/sftp-server.8'>sftp-server(8)</a>: bound input and output queue sizes
+   (ANT-2026-RUI9CCC2).
+
+ * <a href='https://man.openbsd.org/sftp-server.8'>sftp-server(8)</a>: reserve five file descriptors below RLIMIT_NOFILE
+   so syslog logging cannot be disrupted (ANT-2026-GMVDBDAC).
+
+ * <a href='https://man.openbsd.org/sshd.8'>sshd(8)</a>: cap pre-auth unsupported packets at 32
+   (ANT-2026-7KV3V8P7).
+
+ * <a href='https://man.openbsd.org/sshd.8'>sshd(8)</a>: cap keyboard-interactive devices per request at 100
+   (reported by Lei Li (李磊) and Zhongke Guyuan (中科固源)).
+
+ * All: validate RSA public exponent and modulus sizes earlier
+   (reported by Christos Papakonstantinou of Cantina Security and Noor
+   Zakaria) and validate RSA private key parameters/sizes on load
+   (ANT-2026-YPAO7WLH, ANT-2026-9VCMKJ8F).
+
+ * All: verify EVP_DigestSign() output length (ANT-2026-GXX6F8KQ).
+
+ * All: require exact key length in cipher_init() (reported by Özgün
+   Kültekin of Wakefield).
+
+ * <a href='https://man.openbsd.org/sshd.8'>sshd(8)</a>: fix a heap out-of-bounds read in ssh_gssapi_last_error()
+   (ANT-2026-IFWU9Y2V).
+
+ * <a href='https://man.openbsd.org/ssh.1'>ssh(1)</a>: stop truncating LocalForward/DynamicForward past 255 bytes
+   (Mohammed Mustafa).
+
+ * <a href='https://man.openbsd.org/ssh.1'>ssh(1)</a>: fix unlisted PKCS#11 keys under IdentitiesOnly=yes
+   (ANT-2026-Q9PTH68X).
+
+ * <a href='https://man.openbsd.org/ssh.1'>ssh(1)</a>: fix a heap over-read of the X11 authentication cookie on
+   multiplexed connections (<a href='https://github.com/openssh/openssh-portable/pull/735'>GHPR735</a>, Zibran Khan / KALI 834X).
+
+ * <a href='https://man.openbsd.org/ssh.1'>ssh(1)</a>: fix local DoS via half-open channels on ControlMaster
+   -L/-D listener sockets (ANT-2026-FNOMFC4I).
+
+ * <a href='https://man.openbsd.org/ssh.1'>ssh(1)</a>: defer exporting IdentityAgent to SSH_AUTH_SOCK until after
+   ProxyCommand/ProxyJump spawns (ANT-2026-CZKE7DTG).
+
+ * <a href='https://man.openbsd.org/ssh.1'>ssh(1)</a>: limit ProxyJump/ProxyCommand nesting depth to 32 levels
+   (via $SSH_PROXY_DEPTH) so configuration or DNS loops cannot fork
+   without bound (ANT-2026-XHRKF0ZK).
+
+ * <a href='https://man.openbsd.org/ssh.1'>ssh(1)</a>: fix public-key memory leak (<a href='https://bugzilla.mindrot.org/show_bug.cgi?id=4079'>bz4079</a>).
+
+ * <a href='https://man.openbsd.org/ssh.1'>ssh(1)</a>: ignore PKCS#11 keys failing RequiredRSASize
+   (ANT-2026-7YQYL8B3).
+
+ * <a href='https://man.openbsd.org/ssh.1'>ssh(1)</a>, <a href='https://man.openbsd.org/sshd.8'>sshd(8)</a>: handle malformed SOCKS5 versions without fatal()
+   (<a href='https://bugzilla.mindrot.org/show_bug.cgi?id=4034'>bz4034</a>, Karl Mehltretter).
+
+ * <a href='https://man.openbsd.org/ssh.1'>ssh(1)</a>: handle gss_indicate_mechs() failure (<a href='https://bugzilla.mindrot.org/show_bug.cgi?id=4077'>bz4077</a>, Liheng Ji).
+
+ * <a href='https://man.openbsd.org/ssh.1'>ssh(1)</a>: fix fork() FD leak (<a href='https://bugzilla.mindrot.org/show_bug.cgi?id=4075'>bz4075</a>, Liheng Ji).
+
+ * <a href='https://man.openbsd.org/ssh.1'>ssh(1)</a>: correctly handle malformed USERAUTH_FAILURE packets
+   (<a href='https://bugzilla.mindrot.org/show_bug.cgi?id=4074'>bz4074</a>, Liheng Ji).
+
+ * <a href='https://man.openbsd.org/ssh.1'>ssh(1)</a>: remove extra newline in keyboard-interactive prompts
+   (<a href='https://github.com/openssh/openssh-portable/pull/716'>GHPR716</a>, Nikolay Khabarov).
+
+ * <a href='https://man.openbsd.org/ssh_config.5'>ssh_config(5)</a>: clarify ObscureKeystrokeTiming (ANT-2026-7TKRJGJU),
+   Match canonical/final (ANT-2026-TWMWKK7E), and EnableSSHKeysign
+   (ANT-2026-1W8VNWB5), and fix formatting of manpage cross-references
+   (<a href='https://bugzilla.mindrot.org/show_bug.cgi?id=3985'>bz3985</a>, pgray; lucas@seninha.org).
+
+ * <a href='https://man.openbsd.org/ssh-keyscan.1'>ssh-keyscan(1)</a>: drive SSH2 KEX non-blockingly so connection
+   timeouts hold against SSH_MSG_IGNORE floods (ANT-2026-1OFCJX6S).
+
+ * <a href='https://man.openbsd.org/ssh-keyscan.1'>ssh-keyscan(1)</a>: suppress '# host:port' banner comments when -H
+   hashed output is requested (ANT-2026-KI130WJG).
+
+ * <a href='https://man.openbsd.org/ssh.1'>ssh(1)</a>, <a href='https://man.openbsd.org/sshd.8'>sshd(8)</a>: prevent unsigned overflow in channel receive
+   window excess accounting (<a href='https://bugzilla.mindrot.org/show_bug.cgi?id=4031'>bz4031</a>, rhowe425@gmail.com) and do not
+   reset excess accounting on empty packets (reported by Kanishka De
+   Silva; ANT-2026-KM8MV6JI).
+
+ * <a href='https://man.openbsd.org/ssh.1'>ssh(1)</a>, <a href='https://man.openbsd.org/sshd.8'>sshd(8)</a>: bound outgoing packets queued during KEX/rekey
+   (ANT-2026-Q1334JFN).
+
+ * <a href='https://man.openbsd.org/ssh.1'>ssh(1)</a>, <a href='https://man.openbsd.org/sshd.8'>sshd(8)</a>: suppress SSH_MSG_PONG replies under outbound
+   backlog (ANT-2026-Z4SZFUYY).
+
+ * <a href='https://man.openbsd.org/ssh.1'>ssh(1)</a>, <a href='https://man.openbsd.org/sshd.8'>sshd(8)</a>: schedule ClientAlive/ServerAlive checks from the
+   last complete packet received (ANT-2026-HQ3U6925).
+
+ * <a href='https://man.openbsd.org/ssh.1'>ssh(1)</a>, <a href='https://man.openbsd.org/sshd.8'>sshd(8)</a>: account discarded '\r' bytes during banner
+   exchange (ANT-2026-OU4G3KPN).
+
+ * <a href='https://man.openbsd.org/sshd.8'>sshd(8)</a>: set default max-pk-ok when PubkeyAuthOptions omits it
+   (<a href='https://github.com/openssh/openssh-portable/pull/728'>GHPR728</a>, Zoltan Fridrich; <a href='https://bugzilla.mindrot.org/show_bug.cgi?id=4044'>bz4044</a>).
+
+ * <a href='https://man.openbsd.org/sshd.8'>sshd(8)</a>: open/close the HostKeyAgent socket on demand rather than
+   trying to hold on to it for the life of sshd, reducing agent FD
+   pressure and allowing the agent to be restarted without also
+   restarting sshd (ANT-2026-LZA4VBGT).
+
+ * <a href='https://man.openbsd.org/sshd.8'>sshd(8)</a>: support IPQoS in Match blocks (ANT-2026-7OV930DA).
+
+ * <a href='https://man.openbsd.org/sshd.8'>sshd(8)</a>: fix RevokedKeys=none in Match blocks (ANT-2026-NBFF2HDP).
+
+ * <a href='https://man.openbsd.org/sshd.8'>sshd(8)</a>: make UnusedConnectionTimeout, FingerprintHash, and
+   PerSourcePenalties=no first-match-wins (ANT-2026-BNQMERCV,
+   ANT-2026-WJZ1OYN1).
+
+ * <a href='https://man.openbsd.org/sshd.8'>sshd(8)</a>: fix spurious disconnect with PermitRootLogin
+   forced-commands-only (ANT-2026-29SEM083).
+
+ * <a href='https://man.openbsd.org/sshd.8'>sshd(8)</a>: add missing sentinel to TCPKeepAlive table (<a href='https://bugzilla.mindrot.org/show_bug.cgi?id=4028'>bz4028</a>,
+   dambi@tio.cz; Prince).
+
+ * <a href='https://man.openbsd.org/sshd.8'>sshd(8)</a>: skip half-closed channels for ClientAlive probes
+   (ANT-2026-IFTX0I2F).
+
+ * <a href='https://man.openbsd.org/sshd.8'>sshd(8)</a>: fix ChannelTimeout on PermitTunnel (ANT-2026-SF9IN6I4).
+
+ * <a href='https://man.openbsd.org/sshd.8'>sshd(8)</a>: handle auth_opts merge failure cleanly
+   (ANT-2026-UES5TKX0).
+
+ * <a href='https://man.openbsd.org/sshd.8'>sshd(8)</a>: monitor hardening: match MaxAuthTries accounting for
+   'none' auth under PermitEmptyPasswords to sshd-auth
+   (ANT-2026-Z8JE6NAH).
+
+ * <a href='https://man.openbsd.org/sshd.8'>sshd(8)</a>: fix PTY FD leak on early channel close
+   (ANT-2026-F1Z1MHTE).
+
+ * <a href='https://man.openbsd.org/sshd.8'>sshd(8)</a>: clean up Kerberos ccache on refused sessions
+   (ANT-2026-JGFGOUGS) and via monitor when chrooted
+   (ANT-2026-1XR3J46J).
+
+ * <a href='https://man.openbsd.org/sshd.8'>sshd(8)</a>: fix memory leaks in ssh_gssapi_getclient() (<a href='https://github.com/openssh/openssh-portable/pull/736'>GHPR736</a>,
+   Zoltan Fridrich; Lucas Ravagnier), mm_answer_bsdauthquery()
+   (<a href='https://bugzilla.mindrot.org/show_bug.cgi?id=4073'>bz4073</a>, Liheng Ji), serialise_server_options()
+   (ANT-2026-R2EQWM3B), and one on an error path in
+   AuthorizedKeysCommand when run without arguments
+   (ANT-2026-H1FGWKW3).
+
+ * <a href='https://man.openbsd.org/sshd.8'>sshd(8)</a>: close PerSourcePenalties exit-before-accept race
+   (ANT-2026-E9GCW29Z).
+
+ * <a href='https://man.openbsd.org/sshd.8'>sshd(8)</a>: logging improvements: log partial multi-step
+   AuthenticationMethods at INFO, log hostbased client user/host and
+   FIDO signature count (ANT-2026-IIYR1ERM), and deduplicate
+   unsupported certificate extension logs (ANT-2026-H5JGKO81).
+
+ * <a href='https://man.openbsd.org/sshd.8'>sshd(8)</a>: (portable) truncate partial _PATH_BTMP writes
+   (ANT-2026-PUKA1V1Z).
+
+ * <a href='https://man.openbsd.org/sshd.8'>sshd(8)</a>: reject oversized DH-GEX groups in unprivileged child
+   (ANT-2026-EHAZM3AZ).
+
+ * <a href='https://man.openbsd.org/sshd_config.5'>sshd_config(5)</a>: fix %C (ANT-2026-CHB5U4K7) and algorithm name typos
+   (<a href='https://bugzilla.mindrot.org/show_bug.cgi?id=4027'>bz4027</a>, alarrosa@suse.com).
+
+ * <a href='https://man.openbsd.org/ssh.1'>ssh(1)</a>, <a href='https://man.openbsd.org/sshd.8'>sshd(8)</a>: reserve 32 FDs against forwarding exhaustion
+   (ANT-2026-P86OLVI7).
+
+ * <a href='https://man.openbsd.org/ssh.1'>ssh(1)</a>, <a href='https://man.openbsd.org/sshd.8'>sshd(8)</a>: clean up streamlocal socket files on close
+   (<a href='https://bugzilla.mindrot.org/show_bug.cgi?id=3695'>bz3695</a>; ANT-2026-2O1MZV5X).
+
+ * <a href='https://man.openbsd.org/ssh.1'>ssh(1)</a>, <a href='https://man.openbsd.org/sshd.8'>sshd(8)</a>: verify the target is a Unix domain socket via
+   lstat(2) before unlinking under StreamLocalBindUnlink
+   (ANT-2026-Z6F3MIXQ).
+
+ * <a href='https://man.openbsd.org/ssh.1'>ssh(1)</a>, <a href='https://man.openbsd.org/sshd.8'>sshd(8)</a>: set a glob(3) error callback when expanding
+   Include directives so failures to open files or directories (other
+   than ENOENT) are reported rather than silently skipped
+   (ANT-2026-NF7CR4JX).
+
+ * <a href='https://man.openbsd.org/ssh.1'>ssh(1)</a>, <a href='https://man.openbsd.org/sshd.8'>sshd(8)</a>: fix datagram channel window accounting (<a href='https://github.com/openssh/openssh-portable/pull/746'>GHPR746</a>,
+   Ruslan Khasanov) and update datagram channel alive time for
+   ChannelTimeout.
+
+ * <a href='https://man.openbsd.org/ssh.1'>ssh(1)</a>, <a href='https://man.openbsd.org/sshd.8'>sshd(8)</a>: fix ChannelTimeout busy-spin (하태훈_2184).
+
+ * <a href='https://man.openbsd.org/ssh.1'>ssh(1)</a>, <a href='https://man.openbsd.org/sshd.8'>sshd(8)</a>: fix accounting of OPENING channels vs
+   UnusedConnectionTimeout (ANT-2026-JRRH02KS).
+
+ * <a href='https://man.openbsd.org/ssh.1'>ssh(1)</a>, <a href='https://man.openbsd.org/sshd.8'>sshd(8)</a>: avoid hung X11/rdynamic channels on early EOF
+   (ANT-2026-RD4LMR05).
+
+ * <a href='https://man.openbsd.org/ssh.1'>ssh(1)</a>, <a href='https://man.openbsd.org/sshd.8'>sshd(8)</a>: avoid closed-tty logspam (ANT-2026-45ZJ89MS).
+
+ * <a href='https://man.openbsd.org/ssh.1'>ssh(1)</a>, <a href='https://man.openbsd.org/sshd.8'>sshd(8)</a>: treat unscoped IPv6 link-local addresses as
+   wildcard scope in addr_netmatch() (ANT-2026-4VBYIC2Q).
+
+ * <a href='https://man.openbsd.org/ssh.1'>ssh(1)</a>, <a href='https://man.openbsd.org/sshd.8'>sshd(8)</a>: make Match Address wildcards case-insensitive
+   (ANT-2026-S31BJ70H).
+
+ * <a href='https://man.openbsd.org/ssh.1'>ssh(1)</a>, <a href='https://man.openbsd.org/sshd.8'>sshd(8)</a>: set DISPATCH_MAX=256 so packet type 0xff returns
+   SSH_MSG_UNIMPLEMENTED rather than incorrectly disconnecting
+   (<a href='https://bugzilla.mindrot.org/show_bug.cgi?id=4059'>bz4059</a>, Fredrik Fornwall).
+
+ * <a href='https://man.openbsd.org/ssh.1'>ssh(1)</a>, <a href='https://man.openbsd.org/sshd.8'>sshd(8)</a>: reject empty tokens in kex_names_valid()
+   (<a href='https://bugzilla.mindrot.org/show_bug.cgi?id=4080'>bz4080</a>, Liheng Ji) and fix truncation in kex_names_cat()
+   (<a href='https://bugzilla.mindrot.org/show_bug.cgi?id=4078'>bz4078</a>, Liheng Ji).
+
+ * <a href='https://man.openbsd.org/ssh.1'>ssh(1)</a>, <a href='https://man.openbsd.org/sshd.8'>sshd(8)</a>: use correct seqnr in ssh_packet_read_poll2().
+
+ * <a href='https://man.openbsd.org/sftp.1'>sftp(1)</a>: use getline() in batch processing (ANT-2026-J77094KM).
+
+ * <a href='https://man.openbsd.org/sftp.1'>sftp(1)</a>: batch ls UID/GID lookups (ANT-2026-GGQ4N8GF).
+
+ * <a href='https://man.openbsd.org/sftp.1'>sftp(1)</a>: clamp ls -l name lengths (ANT-2026-H81W8KF9).
+
+ * <a href='https://man.openbsd.org/sftp.1'>sftp(1)</a>: fix uninitialised ls -lh sizes &gt;LLONG_MAX (Ana Bobillo;
+   ANT-2026-JALC5MLW).
+
+ * <a href='https://man.openbsd.org/sftp.1'>sftp(1)</a>: improve ls performance by moving construction of the
+   common path prefix out of a loop (ANT-2026-VGDZBNCD).
+
+ * <a href='https://man.openbsd.org/sftp.1'>sftp(1)</a>: fix makeargv() trailing backslash and overlong remote
+   path handling (sec@yasse.eu; ANT-2026-10NH9RQM).
+
+ * <a href='https://man.openbsd.org/sftp.1'>sftp(1)</a>, <a href='https://man.openbsd.org/scp.1'>scp(1)</a>: check sftp_glob() for NULL (ANT-2026-XJ0LZ1TL).
+
+ * <a href='https://man.openbsd.org/sftp.1'>sftp(1)</a>, <a href='https://man.openbsd.org/scp.1'>scp(1)</a>: never match '.' or '..' during SFTP wildcard globs
+   (ANT-2026-DSCF4HBF).
+
+ * <a href='https://man.openbsd.org/sftp.1'>sftp(1)</a>, <a href='https://man.openbsd.org/scp.1'>scp(1)</a>: open FIFO uploads with O_NONBLOCK
+   (ANT-2026-7Z1659IN).
+
+ * <a href='https://man.openbsd.org/sftp.1'>sftp(1)</a>, <a href='https://man.openbsd.org/scp.1'>scp(1)</a>: propagate fsync/close/chmod/utimes/truncate
+   errors (ANT-2026-4SE6WXZZ, ANT-2026-KUDDZBW6, ANT-2026-079NWK7L).
+
+ * <a href='https://man.openbsd.org/sftp.1'>sftp(1)</a>, <a href='https://man.openbsd.org/scp.1'>scp(1)</a>: limit memory held by sftp_glob() and SFTP_DIRENT
+   during directory and glob operations to avoid client DoS from a
+   hostile server (reported by Graziano Stefani of Nokia;
+   ANT-2026-8BRCKDDZ, ANT-2026-8J498UJJ).
+
+ * <a href='https://man.openbsd.org/scp.1'>scp(1)</a>: refuse multi-file remote-to-remote scp onto a non-directory
+   (ANT-2026-SJVNPQV8).
+
+ * <a href='https://man.openbsd.org/scp.1'>scp(1)</a>: reset source port per operand (ANT-2026-1IQ8PJFD).
+
+ * <a href='https://man.openbsd.org/sftp.1'>sftp(1)</a>, <a href='https://man.openbsd.org/scp.1'>scp(1)</a>: fix progress meter use-after-free when
+   backgrounded (ANT-2026-4MDN97DH).
+
+ * <a href='https://man.openbsd.org/sftp.1'>sftp(1)</a>, <a href='https://man.openbsd.org/scp.1'>scp(1)</a>, <a href='https://man.openbsd.org/sftp-server.8'>sftp-server(8)</a>: fix decode_attrib() leak
+   (ANT-2026-02D6XW3B).
+
+ * <a href='https://man.openbsd.org/sftp-server.8'>sftp-server(8)</a>: report copy-data final-chunk errors
+   (tokenfart@proton.me; ANT-2026-J8GAZBN7).
+
+ * <a href='https://man.openbsd.org/sftp-server.8'>sftp-server(8)</a>: refuse empty symlink targets with ENOENT
+   (immortal-jelly).
+
+ * <a href='https://man.openbsd.org/sftp-server.8'>sftp-server(8)</a>: avoid hang on unsupported requests before exit
+   (ANT-2026-7Y624047).
+
+ * <a href='https://man.openbsd.org/sftp-server.8'>sftp-server(8)</a>: use qsort(3) in sftp-usergroup.c to avoid
+   quadratic worst-case (ANT-2026-0AIT8YEA).
+
+ * <a href='https://man.openbsd.org/ssh-agent.1'>ssh-agent(1)</a>, <a href='https://man.openbsd.org/ssh-add.1'>ssh-add(1)</a>, ssh-pkcs11-helper(8): track PKCS#11
+   provider IDs in struct sshkey to avoid fatal() when multiple
+   providers hold the same key (ANT-2026-2MCIELGL).
+
+ * <a href='https://man.openbsd.org/ssh-agent.1'>ssh-agent(1)</a>: refuse duplicate PKCS#11 provider loads
+   (ANT-2026-944YIV1E).
+
+ * <a href='https://man.openbsd.org/ssh-agent.1'>ssh-agent(1)</a>: fix crash (NULL deref) freeing multi-added PKCS#11
+   keys (ANT-2026-V7H1QCC4).
+
+ * <a href='https://man.openbsd.org/ssh-agent.1'>ssh-agent(1)</a>: terminate ssh-pkcs11-helper on malformed replies
+   (Efe Baran Durmaz; ANT-2026-14YMMXJO).
+
+ * <a href='https://man.openbsd.org/ssh-agent.1'>ssh-agent(1)</a>: reap helper children with waitpid()
+   (ANT-2026-G4WIMXJ5).
+
+ * ssh-pkcs11-helper(8): bound ECDSA C_Sign output length by the
+   allocated buffer (<a href='https://github.com/openssh/openssh-portable/pull/720'>GHPR720</a>, Zibran Khan / kali834x), and cap
+   accepted CKA_ID keyid sizes (reported by Efe Baran Durmaz and
+   Kanishka De Silva).
+
+ * All: abort PKCS#11 C_SignInit on all error paths
+   (ANT-2026-G2QLPNW0, ANT-2026-6P6QFV1I).
+
+ * All: raise PKCS#11 helper max message size past 256 KiB
+   (ANT-2026-RYQEXQ8K).
+
+ * All: skip &gt;16384-bit RSA keys on PKCS#11 tokens instead of fatal()
+   (ANT-2026-Y7LBAXJU).
+
+ * All: safely format and escape PKCS#11 PIN prompts with smprintf()
+   (ANT-2026-SKI940DR).
+
+ * All: avoid fatal() signing zero-length Ed25519 messages using a
+   PKCS#11-hosted key (ANT-2026-D209X7KS).
+
+ * All: reject unsupported ECDSA curves from PKCS#11/PKCS#8
+   (ANT-2026-JFEZWRTG).
+
+ * <a href='https://man.openbsd.org/ssh-agent.1'>ssh-agent(1)</a>: avoid computing key fingerprints in match_key_hop()
+   when debug logging is disabled (ANT-2026-X0EJRRZU).
+
+ * <a href='https://man.openbsd.org/ssh-agent.1'>ssh-agent(1)</a>: fix fd 0 poll spin on FD exhaustion
+   (ANT-2026-FPTQJERN).
+
+ * <a href='https://man.openbsd.org/ssh-agent.1'>ssh-agent(1)</a>: cap destination-constraint hostkeys held across all
+   identities at 16384 (ANT-2026-S1SM8TCF), and enforce the 256-byte
+   username limit on signature requests for destination-constrained
+   keys (ANT-2026-SE08NY49).
+
+ * <a href='https://man.openbsd.org/ssh-agent.1'>ssh-agent(1)</a>: stop processing new requests from clients that do
+   not consume replies, avoiding a memory DoS (<a href='https://github.com/openssh/openssh-portable/pull/763'>GHPR763</a> from
+   phenomenon0; ANT-2026-620DBZYJ).
+
+ * <a href='https://man.openbsd.org/ssh-agent.1'>ssh-agent(1)</a>, <a href='https://man.openbsd.org/sshd.8'>sshd(8)</a>: ignore transient connect() errors and
+   ENOENT in stale agent socket cleanup (<a href='https://github.com/openssh/openssh-portable/pull/724'>GHPR724</a>, Armaan Sandhu; Sahan
+   Chathumina; ANT-2026-MF9HZW2C).
+
+ * <a href='https://man.openbsd.org/ssh-add.1'>ssh-add(1)</a>: ignore SIGPIPE (ANT-2026-WRJP74PM).
+
+ * <a href='https://man.openbsd.org/ssh-add.1'>ssh-add(1)</a>: clear PINs with freezero() (<a href='https://bugzilla.mindrot.org/show_bug.cgi?id=4047'>bz4047</a>, Tess Gauthier).
+
+ * <a href='https://man.openbsd.org/ssh-keygen.1'>ssh-keygen(1)</a>: use dynamic sshbuf for <a href='https://tools.ietf.org/html/rfc4716'>RFC 4716</a> import of large keys
+   (Ron Frederick).
+
+ * <a href='https://man.openbsd.org/ssh-keygen.1'>ssh-keygen(1)</a>: when multiple keys in a single file are passed to
+   "ssh-keygen -Q" for KRL checking, check all keys in the file and
+   not just the first (ANT-2026-RIK2HMYK).
+
+ * <a href='https://man.openbsd.org/ssh-keygen.1'>ssh-keygen(1)</a>: fix crash in private key hexdump export
+   (ANT-2026-MZ3ZOEX6).
+
+ * <a href='https://man.openbsd.org/ssh-keygen.1'>ssh-keygen(1)</a>: fatal when creating a KRL CA section from a
+   certificate (Alican Kiraz; ANT-2026-AH80SZMC).
+
+ * <a href='https://man.openbsd.org/ssh-keygen.1'>ssh-keygen(1)</a>: atomically replace the destination file when
+   writing KRLs (ANT-2026-1E39T088).
+
+ * <a href='https://man.openbsd.org/ssh-keygen.1'>ssh-keygen(1)</a>: fix KRL bitmap serial encoding (<a href='https://bugzilla.mindrot.org/show_bug.cgi?id=4037'>bz4037</a>).
+
+ * <a href='https://man.openbsd.org/ssh-keygen.1'>ssh-keygen(1)</a>: add RB-tree index for KRL CA blobs
+   (ANT-2026-L7T0QBTG).
+
+ * <a href='https://man.openbsd.org/ssh-keygen.1'>ssh-keygen(1)</a>: handle '#' inside KRL key IDs (ANT-2026-ZF4XFAKS).
+
+ * <a href='https://man.openbsd.org/ssh-keygen.1'>ssh-keygen(1)</a>: fix krl_dump() memory leaks (<a href='https://bugzilla.mindrot.org/show_bug.cgi?id=4045'>bz4045</a>).
+
+ * <a href='https://man.openbsd.org/ssh-keygen.1'>ssh-keygen(1)</a>: do not treat $SSH_ASKPASS failure or cancellation
+   as an empty passphrase when changing passphrases with -p
+   (ANT-2026-4OTL3Q4C).
+
+ * <a href='https://man.openbsd.org/ssh-keygen.1'>ssh-keygen(1)</a>: handle embedded '\r' in ssh-keygen -l
+   (ANT-2026-C47RZ5CV).
+
+ * <a href='https://man.openbsd.org/ssh-keygen.1'>ssh-keygen(1)</a>: prompt before overwriting .pub in -K
+   (ANT-2026-FJERUO98).
+
+ * <a href='https://man.openbsd.org/ssh-keygen.1'>ssh-keygen(1)</a>: always hex-encode FIDO resident key filenames
+   containing newlines (ANT-2026-S7FHRYIC).
+
+ * <a href='https://man.openbsd.org/ssh-keygen.1'>ssh-keygen(1)</a>: reject -R with -F/-H (ANT-2026-GLEHGZO6).
+
+ * <a href='https://man.openbsd.org/ssh-keygen.1'>ssh-keygen(1)</a>: add missing -U flag to the -Y sign synopsis.
+
+ * <a href='https://man.openbsd.org/ssh-keygen.1'>ssh-keygen(1)</a>: lowercase hostnames when matching hashed
+   known_hosts (ANT-2026-38CR1XQG).
+
+ * <a href='https://man.openbsd.org/ssh-keyscan.1'>ssh-keyscan(1)</a>: make strict KEX violations non-fatal
+   (ANT-2026-TU0DN0EM).
+
+ * <a href='https://man.openbsd.org/ssh-keyscan.1'>ssh-keyscan(1)</a>: avoid hashing whitespace (ANT-2026-2EGWCSVD).
+
+ * <a href='https://man.openbsd.org/ssh-keyscan.1'>ssh-keyscan(1)</a>: parse 'hostname namelist' explicitly.
+
+ * <a href='https://man.openbsd.org/ssh-keyscan.1'>ssh-keyscan(1)</a>: exclude getaddrinfo()/stdin wait time from
+   timeouts (ANT-2026-LU2X6L18).
+
+ * All: increase do_log() buffer and drop %.500s syslog truncation
+   (ANT-2026-U5EIQW95).
+
+ * All: fix stderr redirection to /dev/null for some subprocesses
+   (ANT-2026-MZAA7C2K).
+
+ * All: reject pre-1970 timestamps in parse_absolute_time()
+   (Vítor Silva; ANT-2026-X3MEZKOG).
+
+ * All: fix quadratic behaviour in tohex() (ANT-2026-C5FSLA7B) and
+   utf8.c (ANT-2026-P8BKU1E3).
+
+ * All: pre-allocate sshbuf_read_fd() via fstat(2)
+   (ANT-2026-LVH1585F).
+
+ * All: clear the correct byte range on sshbuf_read() error.
+
+ * All: explicitly clear some PIN, passphrase and PAM response buffers
+   after use (Mohammed Mustafa).
+
+ * All: replace the vwrite function-pointer cast macro with a wrapper
+   function to avoid undefined behaviour and compiler CFI traps
+   (<a href='https://github.com/openssh/openssh-portable/pull/756'>GHPR756</a>, Mike Kruskal).
+
+ * All: better check preconditions in kex_derive_keys(), verify new
+   keys exist before discarding old keys in ssh_set_newkeys(), and
+   free extension name/value on EXT_INFO parse errors.
+
+ * All: stop CIDR parsing on invalid characters (ANT-2026-7FN2ZZ60).
+
+ * <a href='https://man.openbsd.org/sshd.8'>sshd(8)</a>: stop sending auth option details to the peer after
+   authentication unless key possession is proven and never send
+   environment= values remotely (ANT-2026-T80YOL3V).
+
+ * <a href='https://man.openbsd.org/sshd.8'>sshd(8)</a>: (portable) normalise IPv4-mapped IPv6 addresses before
+   checking IPv4 options in check_ip_options() (ANT-2026-MUH7FLBQ).
+
+ * <a href='https://man.openbsd.org/sshd.8'>sshd(8)</a>: use the accept(2) peer address for PerSourcePenalties
+   rather than doing a separate getpeername(3) operation
+   (ANT-2026-MFL5Y7HK).
+
+ * <a href='https://man.openbsd.org/sshd.8'>sshd(8)</a>: monitor hardening: verify the KEX exchange hash inside
+   the privileged monitor before signing it with the host key
+   (ANT-2026-SZD87CAC).
+
+ * <a href='https://man.openbsd.org/sshd.8'>sshd(8)</a>: multiple monitor hardenings relating to GSSAPI: construct
+   the GSSAPI MIC inside the privileged monitor and enforce monitor
+   call ordering and cleanup (<a href='https://github.com/openssh/openssh-portable/pull/690'>GHPR690</a> from @MrSecurityGuy; reported
+   by Liheng Ji; ANT-2026-G990J576), repeat the GSSAPI mechanism OID
+   check in the monitor (ANT-2026-X49JEW31), disallow skipping GSSAPI
+   context setup (ANT-2026-TF816J7U), and clear GSSAPI context state
+   in the monitor after pre-authentication (ANT-2026-0ZZT3YW6).
+
+ * <a href='https://man.openbsd.org/sshd.8'>sshd(8)</a>: monitor hardening: verify authentication methods are
+   contextually enabled before accepting them
+   (ANT-2026-JMEFC7NW).
+
+ * <a href='https://man.openbsd.org/sshd.8'>sshd(8)</a>: monitor hardening: (portable) enforce PAM state and
+   request sequencing (based on patch from Marco Trevisan).
+
+ * <a href='https://man.openbsd.org/sshd.8'>sshd(8)</a>: monitor hardening: re-enforce CASignatureAlgorithms,
+   RequiredRSASize, and ECDSA curve matching in the monitor
+   (ANT-2026-RBFG1KXP, ANT-2026-2X08W1M4).
+
+ * <a href='https://man.openbsd.org/sshd.8'>sshd(8)</a>: monitor hardening: refuse host-key signing with
+   disallowed algorithms (such as RSA/SHA-1) including corner cases
+   related to certificates (ANT-2026-JUO3O2N6, ANT-2026-40L5OX0R).
+
+ * <a href='https://man.openbsd.org/sshd.8'>sshd(8)</a>: monitor hardening: terminate if a client sends excessive
+   MONITOR_REQ_KEYALLOWED pubkey trial requests (ANT-2026-X9WW20BB).
+
+ * <a href='https://man.openbsd.org/sshd.8'>sshd(8)</a>: validate cmsg_len in mm_receive_fd().
+
+ * <a href='https://man.openbsd.org/sshd.8'>sshd(8)</a>: monitor hardening: validate SSH_MSG_USERAUTH_REQUEST
+   service names (ANT-2026-0CY0D2RQ).
+
+ * <a href='https://man.openbsd.org/sshd.8'>sshd(8)</a>: monitor hardening: check PermitTTY before PTY allocation
+   (ANT-2026-NBHLK6Q4).
+
+ * <a href='https://man.openbsd.org/sshd.8'>sshd(8)</a>: monitor hardening: disallow MONITOR_REQ_AUTH2_READ_BANNER
+   when no Banner is configured (ANT-2026-JV45XBQ9).
+
+ * <a href='https://man.openbsd.org/sshd.8'>sshd(8)</a>: apply auth_failure_delay() consistently on GSSAPI error
+   paths (reported by Juthawong Naisanguansee) and before flushing
+   keyboard-interactive prompts (ANT-2026-Z3F1ED85).
+
+ * <a href='https://man.openbsd.org/sshd.8'>sshd(8)</a>: redirect unprivileged sshd-auth stderr to /dev/null when
+   not running with -d (ANT-2026-0495FH06).
+
+ * <a href='https://man.openbsd.org/sshd.8'>sshd(8)</a>: (portable) harden the Linux seccomp-bpf pre-auth sandbox
+   by restricting clock_* syscalls to positive clock IDs
+   (ANT-2026-UQT74MC0), disallowing non-MAP_ANON mmap(2) mappings
+   (ANT-2026-DVPHBUJ2), and disallowing legacy i386 old_mmap
+   (ANT-2026-AQZ97XUN).
+
+Portability
+-----------
+
+ * All: fix a &gt;19-digit integer truncation in the *printf(3)
+   replacement function (ANT-2026-LRFWCWHP) and remove unused '%w'
+   format (<a href='https://github.com/openssh/openssh-portable/pull/717'>GHPR717</a>).
+
+ * All: fix configure test for HEADER.ad (Bill Sommerfeld).
+
+ * <a href='https://man.openbsd.org/sshd.8'>sshd(8)</a>: allow MAP_NORESERVE in Linux seccomp sandbox (Jordan R
+   Abrahams-Whitehead).
+
+ * <a href='https://man.openbsd.org/sshd.8'>sshd(8)</a>: deny prctl(2) non-fatally in the Linux seccomp sandbox,
+   fixing pre-auth crashes with allocators that label anonymous
+   memory mappings such as Android's Scudo and glibc with
+   glibc.mem.decorate_maps (Rábai Mór).
+
+ * All: improve DragonFly BSD support (Aaron LI).
+
+ * <a href='https://man.openbsd.org/sshd.8'>sshd(8)</a>: improve lastlog support on FreeBSD (<a href='https://bugzilla.mindrot.org/show_bug.cgi?id=4054'>bz4054</a>, Ed Maste).
+
+ * <a href='https://man.openbsd.org/ssh.1'>ssh(1)</a>, <a href='https://man.openbsd.org/sshd.8'>sshd(8)</a>: fix tunnel forwarding device open failure on
+   FreeBSD (xuehaolin; <a href='https://github.com/openssh/openssh-portable/pull/722'>GHPR722</a>, Zibran Khan / kali834x).
+
+ * All: avoid a const-qualifier compiler warning in
+   lib_contains_symbol() on FreeBSD (<a href='https://bugzilla.mindrot.org/show_bug.cgi?id=4098'>bz4098</a>, Jose Luis Duran).
+
+ * <a href='https://man.openbsd.org/ssh.1'>ssh(1)</a>, <a href='https://man.openbsd.org/sshd.8'>sshd(8)</a>: drop unforwardable packets in sys_tun_infilter()
+   instead of returning -1 (ANT-2026-03ZEHPUU).
+
+ * <a href='https://man.openbsd.org/ssh.1'>ssh(1)</a>, <a href='https://man.openbsd.org/sshd.8'>sshd(8)</a>: fix a leak of truncated (&lt;4-byte) tunnel
+   forwarding packets in sys_tun_outfilter() (ANT-2026-ASCB9262).
+
+ * <a href='https://man.openbsd.org/ssh-agent.1'>ssh-agent(1)</a>: fix some errors in a fallback path for platforms
+   that lack unlinkat(2) (<a href='https://bugzilla.mindrot.org/show_bug.cgi?id=4062'>bz4062</a>, <a href='https://github.com/openssh/openssh-portable/pull/725'>GHPR725</a>, Ana Bobillo; Sahan
+   Chathumina).
+
+ * <a href='https://man.openbsd.org/sshd.8'>sshd(8)</a>: on 32-bit systems, refuse to write lastlog entries if a
+   large UID would wrap the file offset (ANT-2026-FB69NJMR).
+
+ * All: (portable) fix glob(3) implementation errors including an
+   out-of-bounds read, an out-of-bounds write, and a parsing bug
+   where pattern characters after a [:alnum:] character class were
+   ignored (ANT-2026-172AKBDY).
+
+ * All: (portable) fix an integer overflow in the getline(3)
+   implementation used on platforms that lack this POSIX API
+   (reported by Mohammed Mustafa).
+
+ * All: (portable) fix a stack underrun in the setproctitle(3)
+   replacement for some platforms that could only be reached when a
+   program was started with an empty argv[0] (reported by Özgün
+   Kültekin of Wakefield).
+
+ * All: (portable) fix out-of-bounds reads on NaN/Inf printing in
+   *printf(3) replacements used on older platforms where the native
+   implementation lacks necessary features (reported by Özgün
+   Kültekin of Wakefield).
+
+Checksums:
+==========
+
+ - SHA1 (<a href='https://cdn.openbsd.org/pub/OpenBSD/OpenSSH/openssh-10.7.tar.gz'>openssh-10.7.tar.gz</a>) = 6cd4cfb3d612d5189298db269abff563e292665a
+ - SHA256 (<a href='https://cdn.openbsd.org/pub/OpenBSD/OpenSSH/openssh-10.7.tar.gz'>openssh-10.7.tar.gz</a>) = 8L7KtVQw9lNeap+MsBCdZNkRVonNHvKnlPDoW/fvnvg=
+
+ - SHA1 (<a href='https://cdn.openbsd.org/pub/OpenBSD/OpenSSH/portable/openssh-10.7p1.tar.gz'>openssh-10.7p1.tar.gz</a>) = 75a7503d19acdf96b88df2fef4d8e592937b8b42
+ - SHA256 (<a href='https://cdn.openbsd.org/pub/OpenBSD/OpenSSH/portable/openssh-10.7p1.tar.gz'>openssh-10.7p1.tar.gz</a>) = FvkQB64LlzC6+qLV8uzwheA+gV0sQoPDJbS/uyDRJGA=
+
+Please note that the SHA256 signatures are base64 encoded and not
+hexadecimal (which is the default for most checksum tools). The PGP
+key used to sign the releases is available from the mirror sites:
+<a href='https://cdn.openbsd.org/pub/OpenBSD/OpenSSH/RELEASE_KEY.asc'>https://cdn.openbsd.org/pub/OpenBSD/OpenSSH/RELEASE_KEY.asc</a>
+
+Reporting Bugs:
+===============
+
+- Please read <a href='https://www.openssh.com/report.html'>https://www.openssh.com/report.html</a>
+  Security bugs should be reported directly to openssh@openssh.com
+</pre><hr>
 <h3><a href='txt/release-10.6p2' id='10.6p2'>OpenSSH 10.6p2</a> (2026-11-05)</h3>
 <pre>
 Portable OpenSSH 10.6p2 was released on 2026-11-05. It will be available
@@ -14717,4 +15890,4 @@ Damien Miller
 
 [1] <a href='http://violet.ibs.com.au/openssh/files/ChangeLog'>http://violet.ibs.com.au/openssh/files/ChangeLog</a>
 </pre><hr>
-<p>$OpenBSD: releasenotes.html,v 1.97 2026/11/05 15:57:02 naddy Exp $
+<p>$OpenBSD: releasenotes.html,v 1.98 2026/12/28 12:59:16 djm Exp $
